@@ -50,5 +50,11 @@
   "sources_note": "公开数据来自世界银行（CC BY 4.0）和世界卫生组织。",
   "contact_direct": "直接联系我们，或填写下方表单：",
   "whatsapp_label": "通过WhatsApp联系我们",
-  "whatsapp_greeting": "您好，SAUROM，我想了解更多信息。"
+  "whatsapp_greeting": "您好，SAUROM，我想了解更多信息。",
+  "nav_reports": "AI报告",
+  "reports_title": "AI情报报告",
+  "reports_intro": "SAUROM每天收集全球新闻（GDELT）和官方指标，并由AI按行业进行分类和总结。",
+  "reports_news_count": "条新闻已分析",
+  "reports_pending": "该行业的报告正在生成，请几分钟后再来查看。",
+  "reports_news": "重点新闻"
 }

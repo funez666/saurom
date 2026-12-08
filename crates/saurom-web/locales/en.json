@@ -50,5 +50,11 @@
   "sources_note": "Public data from the World Bank (CC BY 4.0) and WHO.",
   "contact_direct": "Reach us directly or use the form:",
   "whatsapp_label": "Message us on WhatsApp",
-  "whatsapp_greeting": "Hello SAUROM, I'd like more information."
+  "whatsapp_greeting": "Hello SAUROM, I'd like more information.",
+  "nav_reports": "AI reports",
+  "reports_title": "AI intelligence reports",
+  "reports_intro": "Every day SAUROM collects global news (GDELT) and official indicators, and an AI classifies and summarizes them by sector.",
+  "reports_news_count": "news analyzed",
+  "reports_pending": "This sector's report is being generated. Check back in a few minutes.",
+  "reports_news": "Top news"
 }

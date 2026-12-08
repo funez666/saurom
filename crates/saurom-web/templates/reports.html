@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}SAUROM · {{ t.reports_title }}{% endblock %}
+{% block content %}
+<section class="section">
+  <h1>{{ t.reports_title }}</h1>
+  <p class="muted">{{ t.reports_intro }} · {{ news_count }} {{ t.reports_news_count }}</p>
+  {% for r in reports %}
+  <article class="card report" id="{{ r.id }}">
+    <h2>{{ r.name }}</h2>
+    {% if r.report %}
+    <p class="muted small">{{ t.last_update }}: {{ r.updated }} UTC</p>
+    <div class="report-body">{{ r.report }}</div>
+    {% else %}
+    <p class="muted">{{ t.reports_pending }}</p>
+    {% endif %}
+    {% if r.news %}
+    <h3>{{ t.reports_news }}</h3>
+    <ul class="news">
+      {% for n in r.news %}
+      <li><a href="{{ n.url }}" target="_blank" rel="noopener nofollow">{{ n.title }}</a>
+        <span class="muted small">· {{ n.domain }}{% if n.country %} · {{ n.country }}{% endif %}</span>
+        {% if n.summary %}<br><span class="muted">{{ n.summary }}</span>{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </article>
+  {% endfor %}
+</section>
+{% endblock %}

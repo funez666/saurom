@@ -50,5 +50,11 @@
   "sources_note": "Datos públicos del Banco Mundial (CC BY 4.0) y la OMS.",
   "contact_direct": "Escríbenos directamente o usa el formulario:",
   "whatsapp_label": "Escríbenos por WhatsApp",
-  "whatsapp_greeting": "Hola SAUROM, quiero más información."
+  "whatsapp_greeting": "Hola SAUROM, quiero más información.",
+  "nav_reports": "Informes IA",
+  "reports_title": "Informes de inteligencia con IA",
+  "reports_intro": "Cada día SAUROM recopila noticias globales (GDELT) e indicadores oficiales, y una IA los clasifica y resume por sector.",
+  "reports_news_count": "noticias analizadas",
+  "reports_pending": "El informe de este sector se está generando. Vuelve en unos minutos.",
+  "reports_news": "Noticias destacadas"
 }

@@ -53,6 +53,7 @@ pub fn router(db: Db, config: Config) -> anyhow::Result<Router> {
         "dashboard.html",
         include_str!("../templates/dashboard.html"),
     )?;
+    env.add_template("reports.html", include_str!("../templates/reports.html"))?;
     let locales = HashMap::from([
         (
             "es",
@@ -113,6 +114,9 @@ pub fn router(db: Db, config: Config) -> anyhow::Result<Router> {
         .route("/api/contact", post(api_contact))
         .route("/{lang}", get(home))
         .route("/{lang}/dashboard", get(dashboard))
+        .route("/{lang}/reports", get(reports))
+        .route("/api/news", get(api_news))
+        .route("/api/reports", get(api_reports))
         .layer(tower_http::trace::TraceLayer::new_for_http())
         .with_state(state))
 }
@@ -147,7 +151,7 @@ async fn sitemap(State(state): State<Shared>) -> Response {
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
 "#,
     );
-    for page in ["", "/dashboard"] {
+    for page in ["", "/dashboard", "/reports"] {
         for lang in Lang::ALL {
             xml += &format!("  <url>\n    <loc>{base}/{}{page}</loc>\n", lang.code());
             for alt in Lang::ALL {
@@ -199,6 +203,16 @@ fn sector_views(lang: Lang) -> Vec<SectorView> {
 }
 
 fn render(state: &AppState, template: &str, lang: Lang, page: &str) -> Response {
+    render_with(state, template, lang, page, context! {})
+}
+
+fn render_with(
+    state: &AppState,
+    template: &str,
+    lang: Lang,
+    page: &str,
+    extra: minijinja::Value,
+) -> Response {
     let stats = match state.db.lock().unwrap().stats() {
         Ok(s) => s,
         Err(e) => return internal(e),
@@ -215,6 +229,7 @@ fn render(state: &AppState, template: &str, lang: Lang, page: &str) -> Response 
         t => state.locales[lang.code()].clone(),
         sectors => sector_views(lang),
         stats => stats,
+        ..extra
     };
     match state.env.get_template(template).and_then(|t| t.render(ctx)) {
         Ok(html) => Html(html).into_response(),
@@ -233,6 +248,97 @@ async fn dashboard(State(state): State<Shared>, Path(lang): Path<String>) -> Res
     match Lang::parse(&lang) {
         Some(l) => render(&state, "dashboard.html", l, "/dashboard"),
         None => (StatusCode::NOT_FOUND, "not found").into_response(),
+    }
+}
+
+#[derive(Serialize)]
+struct NewsView {
+    url: String,
+    title: String,
+    domain: String,
+    country: String,
+    seen_at: String,
+    relevance: Option<i64>,
+    summary: Option<String>,
+}
+
+fn news_views(db: &Db, sector: &str, lang: Lang, limit: usize) -> anyhow::Result<Vec<NewsView>> {
+    Ok(db
+        .top_news(sector, limit)?
+        .into_iter()
+        .map(|n| NewsView {
+            summary: match lang {
+                Lang::Es => n.summary_es,
+                Lang::En => n.summary_en,
+                Lang::Zh => n.summary_zh,
+            }
+            .filter(|s| !s.is_empty()),
+            country: n.country_iso3.unwrap_or(n.source_country),
+            url: n.url,
+            title: n.title,
+            domain: n.domain,
+            seen_at: n.seen_at,
+            relevance: n.relevance,
+        })
+        .collect())
+}
+
+async fn reports(State(state): State<Shared>, Path(lang): Path<String>) -> Response {
+    let Some(l) = Lang::parse(&lang) else {
+        return (StatusCode::NOT_FOUND, "not found").into_response();
+    };
+    let built = (|| -> anyhow::Result<_> {
+        let db = state.db.lock().unwrap();
+        let reports = db.reports(l.code())?;
+        let mut items = Vec::new();
+        for s in SECTORS {
+            let r = reports.iter().find(|r| r.sector == s.id);
+            items.push(context! {
+                id => s.id,
+                name => s.name.get(l),
+                report => r.map(|r| r.body.clone()),
+                updated => r.map(|r| r.created_at.clone()),
+                news => news_views(&db, s.id, l, 6)?,
+            });
+        }
+        Ok((items, db.news_count()?))
+    })();
+    match built {
+        Ok((items, news_count)) => render_with(
+            &state,
+            "reports.html",
+            l,
+            "/reports",
+            context! { reports => items, news_count => news_count },
+        ),
+        Err(e) => internal(e),
+    }
+}
+
+#[derive(Deserialize)]
+struct NewsQuery {
+    sector: String,
+    lang: Option<String>,
+    limit: Option<usize>,
+}
+
+async fn api_news(State(state): State<Shared>, Query(q): Query<NewsQuery>) -> Response {
+    if sectors::find_sector(&q.sector).is_none() {
+        return (StatusCode::BAD_REQUEST, "unknown sector").into_response();
+    }
+    let lang = q.lang.as_deref().and_then(Lang::parse).unwrap_or(Lang::Es);
+    let limit = q.limit.unwrap_or(20).min(100);
+    match news_views(&state.db.lock().unwrap(), &q.sector, lang, limit) {
+        Ok(n) => Json(n).into_response(),
+        Err(e) => internal(e),
+    }
+}
+
+async fn api_reports(State(state): State<Shared>, Query(q): Query<LangQuery>) -> Response {
+    let lang = q.lang.as_deref().and_then(Lang::parse).unwrap_or(Lang::Es);
+    match state.db.lock().unwrap().reports(lang.code()) {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => internal(e),
     }
 }
 
@@ -340,6 +446,25 @@ async fn api_contact(State(state): State<Shared>, Json(f): Json<ContactForm>) ->
     }
 }
 
+/// Email with the Spanish AI briefs, sent to the site owner.
+pub fn reports_email_payload(
+    to: &str,
+    base_url: &str,
+    briefs: &[(String, String)],
+) -> serde_json::Value {
+    let mut text = String::new();
+    for (sector, body) in briefs {
+        text += &format!("=== {} ===\n{body}\n\n", sector.to_uppercase());
+    }
+    text += &format!("Ver en la web: {base_url}/es/reports\n");
+    serde_json::json!({
+        "from": "SAUROM <onboarding@resend.dev>",
+        "to": [to],
+        "subject": "SAUROM · Informe de inteligencia por sector",
+        "text": text,
+    })
+}
+
 fn contact_email_payload(to: &str, f: &ContactForm) -> serde_json::Value {
     let sector = sectors::find_sector(&f.sector)
         .map(|s| s.name.es)
@@ -359,7 +484,7 @@ fn contact_email_payload(to: &str, f: &ContactForm) -> serde_json::Value {
     })
 }
 
-async fn send_with_resend(key: &str, payload: &serde_json::Value) -> anyhow::Result<()> {
+pub async fn send_with_resend(key: &str, payload: &serde_json::Value) -> anyhow::Result<()> {
     let resp = reqwest::Client::new()
         .post("https://api.resend.com/emails")
         .bearer_auth(key)
@@ -412,7 +537,13 @@ mod tests {
             assert!(body.contains(needle), "{lang} home missing {needle}");
             let (status, _) = get(&format!("/{lang}/dashboard")).await;
             assert_eq!(status, StatusCode::OK);
+            let (status, body) = get(&format!("/{lang}/reports")).await;
+            assert_eq!(status, StatusCode::OK);
+            assert!(body.contains(needle), "{lang} reports missing {needle}");
         }
+        assert_eq!(get("/api/news?sector=health").await.0, StatusCode::OK);
+        assert_eq!(get("/api/news?sector=x").await.0, StatusCode::BAD_REQUEST);
+        assert_eq!(get("/api/reports?lang=zh").await.0, StatusCode::OK);
         assert_eq!(get("/fr").await.0, StatusCode::NOT_FOUND);
     }
 

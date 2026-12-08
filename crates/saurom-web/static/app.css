@@ -45,3 +45,6 @@ th { color:var(--muted); font-weight:600; }
 .direct p { width:100%; margin:0; }
 .btn.whatsapp { background:#25d366; border-color:#25d366; color:#0b1120; font-weight:700; }
 .wa-float { position:fixed; right:1.2rem; bottom:1.2rem; z-index:20; width:56px; height:56px; border-radius:50%; background:#25d366; display:grid; place-items:center; box-shadow:0 6px 18px rgba(0,0,0,.4); }
+.report { margin-bottom:1.5rem; }
+.report-body { white-space:pre-line; line-height:1.6; color:var(--text); }
+.news { padding-left:1.1rem; } .news li { margin-bottom:.7rem; } .small { font-size:.85rem; }
