@@ -57,7 +57,7 @@ async fn main() -> Result<()> {
         db,
         app::Config {
             base_url: base_url.trim_end_matches('/').to_string(),
-            google_verification: args.google_verification,
+            google_verification: args.google_verification.map(|v| app::verification_code(&v)),
         },
     )?;
     let listener = tokio::net::TcpListener::bind(&addr).await?;
