@@ -26,6 +26,15 @@ pub struct Config {
 
 type Shared = Arc<AppState>;
 
+/// Accepts either the bare code or the whole `<meta ... content="CODE" />` tag Google shows.
+pub fn verification_code(value: &str) -> String {
+    let v = value.trim();
+    v.split_once("content=\"")
+        .and_then(|(_, rest)| rest.split_once('"'))
+        .map_or(v, |(code, _)| code)
+        .to_string()
+}
+
 pub fn router(db: Db, config: Config) -> anyhow::Result<Router> {
     let mut env = Environment::new();
     env.add_template("base.html", include_str!("../templates/base.html"))?;
@@ -335,6 +344,13 @@ mod tests {
             assert_eq!(status, StatusCode::OK);
         }
         assert_eq!(get("/fr").await.0, StatusCode::NOT_FOUND);
+    }
+
+    #[test]
+    fn verification_code_accepts_full_tag() {
+        assert_eq!(verification_code(" abc123 "), "abc123");
+        let tag = r#"<meta name="google-site-verification" content="nTOn_x-9" />"#;
+        assert_eq!(verification_code(tag), "nTOn_x-9");
     }
 
     #[tokio::test]
