@@ -5,7 +5,7 @@ use saurom_core::{Classification, NewsItem, Sector};
 use serde_json::{json, Value};
 use std::time::Duration;
 
-pub const DEFAULT_MODEL: &str = "gemini-2.5-flash";
+pub const DEFAULT_MODEL: &str = "gemini-flash-lite-latest";
 
 pub struct Gemini {
     client: reqwest::Client,
@@ -24,8 +24,23 @@ impl Gemini {
         })
     }
 
-    /// Sends a prompt and parses the answer as JSON.
+    /// Sends a prompt and parses the answer as JSON, retrying when the model is busy.
     pub async fn json(&self, prompt: &str) -> Result<Value> {
+        let mut attempt = 0;
+        loop {
+            attempt += 1;
+            match self.request(prompt).await {
+                Err(Busy(e)) if attempt < 4 => {
+                    tracing::warn!(attempt, "Gemini busy, retrying: {e}");
+                    tokio::time::sleep(Duration::from_secs(20 * attempt)).await;
+                }
+                Err(Busy(e) | Fatal(e)) => return Err(e),
+                Ok(v) => return Ok(v),
+            }
+        }
+    }
+
+    async fn request(&self, prompt: &str) -> std::result::Result<Value, Failure> {
         let url = format!(
             "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent",
             self.model
@@ -39,20 +54,41 @@ impl Gemini {
                 "generationConfig": {"responseMimeType": "application/json", "temperature": 0.3}
             }))
             .send()
-            .await?;
+            .await
+            .map_err(|e| Busy(e.into()))?;
         let status = resp.status();
-        let body: Value = resp.json().await?;
-        if !status.is_success() {
-            anyhow::bail!("Gemini {status}: {}", body["error"]["message"]);
+        let body: Value = resp.json().await.map_err(|e| Busy(e.into()))?;
+        if status.as_u16() == 429 || status.is_server_error() {
+            return Err(Busy(anyhow::anyhow!(
+                "Gemini {status}: {}",
+                body["error"]["message"]
+            )));
         }
-        parse_answer(&body)
+        if !status.is_success() {
+            return Err(Fatal(anyhow::anyhow!(
+                "Gemini {status}: {}",
+                body["error"]["message"]
+            )));
+        }
+        parse_answer(&body).map_err(Fatal)
     }
 }
 
+enum Failure {
+    Busy(anyhow::Error),
+    Fatal(anyhow::Error),
+}
+use Failure::{Busy, Fatal};
+
 fn parse_answer(body: &Value) -> Result<Value> {
-    let text = body["candidates"][0]["content"]["parts"][0]["text"]
-        .as_str()
-        .context("Gemini returned no text")?;
+    let text: String = body["candidates"][0]["content"]["parts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|p| !p["thought"].as_bool().unwrap_or(false))
+        .filter_map(|p| p["text"].as_str())
+        .collect();
+    anyhow::ensure!(!text.trim().is_empty(), "Gemini returned no text");
     let text = text
         .trim()
         .trim_start_matches("```json")
@@ -109,9 +145,12 @@ pub fn report_prompt(sector: &Sector, indicators: &str, news: &[NewsItem]) -> St
     let mut p = format!(
         "You are a senior analyst at SAUROM, a big data intelligence company. Write the weekly \
          intelligence brief for the {} sector using ONLY the data below.\n\
-         Structure (plain text, no markdown symbols): a short overview paragraph, then the lines \
-         'Key data' / 'Notable news' / 'Opportunities' (translated) each followed by 2-4 bullet lines starting with '- '. \
-         About 220 words. Cite countries and years from the data; do not invent numbers.\n\
+         Structure (plain text, no markdown symbols, use newline characters): a short overview paragraph, \
+         then three section headings, each on its own line and written in the brief's language \
+         (es: 'Datos clave' / 'Noticias destacadas' / 'Oportunidades'; en: 'Key data' / 'Notable news' / 'Opportunities'; \
+         zh: '关键数据' / '重要新闻' / '机会'), each followed by 2-4 lines starting with '- '. \
+         About 220 words. Use correct spelling with accents. Cite countries and years from the data; do not invent numbers. \
+         If there is no recent news, say so in one line under the news heading.\n\
          Return JSON {{\"es\": brief in Spanish, \"en\": brief in English, \"zh\": brief in Simplified Chinese}}.\n\n\
          INDICATORS (latest value per country):\n{indicators}\nRECENT NEWS:\n",
         sector.name.en
@@ -146,8 +185,10 @@ mod tests {
 
     #[test]
     fn parses_fenced_answer() {
-        let body =
-            json!({"candidates":[{"content":{"parts":[{"text":"```json\n{\"a\":1}\n```"}]}}]});
+        let body = json!({"candidates":[{"content":{"parts":[
+            {"text":"thinking...","thought":true},
+            {"text":"```json\n{\"a\":1}\n```"}
+        ]}}]});
         assert_eq!(parse_answer(&body).unwrap(), json!({"a": 1}));
         assert!(parse_answer(&json!({})).is_err());
     }
