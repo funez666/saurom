@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}SAUROM{% endblock %}</title>
+  <meta name="description" content="{{ t.meta_description }}">
+  {% for l in langs %}<link rel="alternate" hreflang="{{ l }}" href="/{{ l }}{{ page }}">
+  {% endfor %}<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/{{ lang }}"><span class="logo">S</span>SAUROM</a>
+    <nav>
+      <a href="/{{ lang }}#sectors">{{ t.nav_sectors }}</a>
+      <a href="/{{ lang }}#services">{{ t.nav_services }}</a>
+      <a href="/{{ lang }}/dashboard">{{ t.nav_dashboard }}</a>
+      <a href="/{{ lang }}#contact">{{ t.nav_contact }}</a>
+    </nav>
+    <div class="langs">
+      {% for l in langs %}<a href="/{{ l }}{{ page }}" class="{% if l == lang %}active{% endif %}">{{ l | upper }}</a>{% endfor %}
+    </div>
+  </header>
+  <main>{% block content %}{% endblock %}</main>
+  <footer class="footer">
+    <p>© SAUROM · {{ t.footer }}</p>
+    <p class="muted">{{ t.sources_note }}</p>
+  </footer>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

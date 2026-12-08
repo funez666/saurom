@@ -1,0 +1,25 @@
+[package]
+name = "saurom-web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "saurom-web"
+path = "src/main.rs"
+
+[dependencies]
+saurom-core = { path = "../saurom-core" }
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+clap.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+axum.workspace = true
+minijinja.workspace = true
+tower-http.workspace = true
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

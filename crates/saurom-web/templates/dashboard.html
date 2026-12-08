@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}SAUROM · {{ t.dashboard_title }}{% endblock %}
+{% block content %}
+<section class="section">
+  <h1>{{ t.dashboard_title }}</h1>
+  <p class="muted">{{ t.dashboard_subtitle }}{% if stats.last_run %} · {{ t.last_update }}: {{ stats.last_run }} UTC{% endif %}</p>
+  <div class="controls">
+    <label>{{ t.dashboard_sector }}<select id="sector"></select></label>
+    <label>{{ t.dashboard_indicator }}<select id="indicator"></select></label>
+    <label class="wide">{{ t.dashboard_countries }}<select id="countries" multiple size="5"></select></label>
+  </div>
+  <div class="chart-card">
+    <canvas id="chart" height="120"></canvas>
+    <p id="empty" class="muted" hidden>{{ t.dashboard_empty }}</p>
+  </div>
+  <div class="table-wrap"><table id="latest"><thead><tr><th>{{ t.col_country }}</th><th>{{ t.col_year }}</th><th>{{ t.col_value }}</th></tr></thead><tbody></tbody></table></div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>window.SAUROM = {{ {"lang": lang, "sectors": sectors} | tojson }};</script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="/static/dashboard.js"></script>
+{% endblock %}

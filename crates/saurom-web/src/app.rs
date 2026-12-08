@@ -1,0 +1,316 @@
+use axum::{
+    extract::{Path, Query, State},
+    http::{header, StatusCode},
+    response::{Html, IntoResponse, Redirect, Response},
+    routing::{get, post},
+    Json, Router,
+};
+use minijinja::{context, Environment};
+use saurom_core::{sectors, Db, Lang, SECTORS};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+struct AppState {
+    db: Mutex<Db>,
+    env: Environment<'static>,
+    locales: HashMap<&'static str, Value>,
+}
+
+type Shared = Arc<AppState>;
+
+pub fn router(db: Db) -> anyhow::Result<Router> {
+    let mut env = Environment::new();
+    env.add_template("base.html", include_str!("../templates/base.html"))?;
+    env.add_template("home.html", include_str!("../templates/home.html"))?;
+    env.add_template(
+        "dashboard.html",
+        include_str!("../templates/dashboard.html"),
+    )?;
+    let locales = HashMap::from([
+        (
+            "es",
+            serde_json::from_str(include_str!("../locales/es.json"))?,
+        ),
+        (
+            "en",
+            serde_json::from_str(include_str!("../locales/en.json"))?,
+        ),
+        (
+            "zh",
+            serde_json::from_str(include_str!("../locales/zh.json"))?,
+        ),
+    ]);
+    let state = Arc::new(AppState {
+        db: Mutex::new(db),
+        env,
+        locales,
+    });
+    Ok(Router::new()
+        .route("/", get(|| async { Redirect::temporary("/es") }))
+        .route("/healthz", get(|| async { "ok" }))
+        .route(
+            "/static/app.css",
+            get(|| static_file("text/css", include_str!("../static/app.css"))),
+        )
+        .route(
+            "/static/dashboard.js",
+            get(|| {
+                static_file(
+                    "application/javascript",
+                    include_str!("../static/dashboard.js"),
+                )
+            }),
+        )
+        .route(
+            "/static/contact.js",
+            get(|| {
+                static_file(
+                    "application/javascript",
+                    include_str!("../static/contact.js"),
+                )
+            }),
+        )
+        .route("/api/sectors", get(api_sectors))
+        .route("/api/countries", get(api_countries))
+        .route("/api/observations", get(api_observations))
+        .route("/api/stats", get(api_stats))
+        .route("/api/contact", post(api_contact))
+        .route("/{lang}", get(home))
+        .route("/{lang}/dashboard", get(dashboard))
+        .layer(tower_http::trace::TraceLayer::new_for_http())
+        .with_state(state))
+}
+
+async fn static_file(content_type: &'static str, body: &'static str) -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, content_type),
+            (header::CACHE_CONTROL, "public, max-age=300"),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+fn internal(e: impl std::fmt::Display) -> Response {
+    tracing::error!("{e:#}");
+    (StatusCode::INTERNAL_SERVER_ERROR, "internal error").into_response()
+}
+
+#[derive(Serialize)]
+struct SectorView {
+    id: &'static str,
+    name: &'static str,
+    indicators: Vec<IndicatorView>,
+}
+
+#[derive(Serialize)]
+struct IndicatorView {
+    code: &'static str,
+    name: &'static str,
+    unit: &'static str,
+    source: &'static str,
+}
+
+fn sector_views(lang: Lang) -> Vec<SectorView> {
+    SECTORS
+        .iter()
+        .map(|s| SectorView {
+            id: s.id,
+            name: s.name.get(lang),
+            indicators: s
+                .indicators
+                .iter()
+                .map(|i| IndicatorView {
+                    code: i.code,
+                    name: i.name.get(lang),
+                    unit: i.unit,
+                    source: i.source.code(),
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+fn render(state: &AppState, template: &str, lang: Lang, page: &str) -> Response {
+    let stats = match state.db.lock().unwrap().stats() {
+        Ok(s) => s,
+        Err(e) => return internal(e),
+    };
+    let ctx = context! {
+        lang => lang.code(),
+        langs => Lang::ALL.iter().map(|l| l.code()).collect::<Vec<_>>(),
+        page => page,
+        t => state.locales[lang.code()].clone(),
+        sectors => sector_views(lang),
+        stats => stats,
+    };
+    match state.env.get_template(template).and_then(|t| t.render(ctx)) {
+        Ok(html) => Html(html).into_response(),
+        Err(e) => internal(e),
+    }
+}
+
+async fn home(State(state): State<Shared>, Path(lang): Path<String>) -> Response {
+    match Lang::parse(&lang) {
+        Some(l) => render(&state, "home.html", l, ""),
+        None => (StatusCode::NOT_FOUND, "not found").into_response(),
+    }
+}
+
+async fn dashboard(State(state): State<Shared>, Path(lang): Path<String>) -> Response {
+    match Lang::parse(&lang) {
+        Some(l) => render(&state, "dashboard.html", l, "/dashboard"),
+        None => (StatusCode::NOT_FOUND, "not found").into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct LangQuery {
+    lang: Option<String>,
+}
+
+async fn api_sectors(Query(q): Query<LangQuery>) -> Json<Vec<SectorView>> {
+    let lang = q.lang.as_deref().and_then(Lang::parse).unwrap_or(Lang::Es);
+    Json(sector_views(lang))
+}
+
+async fn api_countries(State(state): State<Shared>) -> Response {
+    match state.db.lock().unwrap().countries() {
+        Ok(c) => Json(
+            c.into_iter()
+                .map(|(iso3, name)| serde_json::json!({"iso3": iso3, "name": name}))
+                .collect::<Vec<_>>(),
+        )
+        .into_response(),
+        Err(e) => internal(e),
+    }
+}
+
+#[derive(Deserialize)]
+struct ObsQuery {
+    indicator: String,
+    countries: Option<String>,
+}
+
+async fn api_observations(State(state): State<Shared>, Query(q): Query<ObsQuery>) -> Response {
+    if !sectors::all_indicators().any(|(_, i)| i.code == q.indicator) {
+        return (StatusCode::BAD_REQUEST, "unknown indicator").into_response();
+    }
+    let countries: Vec<String> = q
+        .countries
+        .unwrap_or_default()
+        .split(',')
+        .map(|c| c.trim().to_string())
+        .filter(|c| !c.is_empty())
+        .collect();
+    match state
+        .db
+        .lock()
+        .unwrap()
+        .observations(&q.indicator, &countries)
+    {
+        Ok(rows) => Json(rows).into_response(),
+        Err(e) => internal(e),
+    }
+}
+
+async fn api_stats(State(state): State<Shared>) -> Response {
+    match state.db.lock().unwrap().stats() {
+        Ok(s) => Json(s).into_response(),
+        Err(e) => internal(e),
+    }
+}
+
+#[derive(Deserialize)]
+struct ContactForm {
+    name: String,
+    email: String,
+    sector: String,
+    message: String,
+    lang: String,
+}
+
+async fn api_contact(State(state): State<Shared>, Json(f): Json<ContactForm>) -> Response {
+    let valid = (1..=200).contains(&f.name.trim().len())
+        && f.email.contains('@')
+        && f.email.len() <= 200
+        && (1..=5000).contains(&f.message.trim().len())
+        && sectors::find_sector(&f.sector).is_some()
+        && Lang::parse(&f.lang).is_some();
+    if !valid {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"ok": false})),
+        )
+            .into_response();
+    }
+    match state.db.lock().unwrap().save_contact(
+        f.name.trim(),
+        f.email.trim(),
+        &f.sector,
+        f.message.trim(),
+        &f.lang,
+    ) {
+        Ok(()) => Json(serde_json::json!({"ok": true})).into_response(),
+        Err(e) => internal(e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::{to_bytes, Body};
+    use axum::http::Request;
+    use tower::ServiceExt;
+
+    async fn get(path: &str) -> (StatusCode, String) {
+        let app = router(Db::open_in_memory().unwrap()).unwrap();
+        let resp = app
+            .oneshot(Request::get(path).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let status = resp.status();
+        let body = to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+        (status, String::from_utf8(body.to_vec()).unwrap())
+    }
+
+    #[tokio::test]
+    async fn pages_render_in_all_languages() {
+        for (lang, needle) in [("es", "Defensa"), ("en", "Defense"), ("zh", "国防")] {
+            let (status, body) = get(&format!("/{lang}")).await;
+            assert_eq!(status, StatusCode::OK);
+            assert!(body.contains(needle), "{lang} home missing {needle}");
+            let (status, _) = get(&format!("/{lang}/dashboard")).await;
+            assert_eq!(status, StatusCode::OK);
+        }
+        assert_eq!(get("/fr").await.0, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn api_rejects_unknown_indicator() {
+        assert_eq!(
+            get("/api/observations?indicator=NOPE").await.0,
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            get("/api/observations?indicator=SH.DYN.MORT").await.0,
+            StatusCode::OK
+        );
+    }
+
+    #[test]
+    fn locales_have_same_keys() {
+        let keys = |s: &str| {
+            let v: Value = serde_json::from_str(s).unwrap();
+            let mut k: Vec<String> = v.as_object().unwrap().keys().cloned().collect();
+            k.sort();
+            k
+        };
+        let es = keys(include_str!("../locales/es.json"));
+        assert_eq!(es, keys(include_str!("../locales/en.json")));
+        assert_eq!(es, keys(include_str!("../locales/zh.json")));
+    }
+}
