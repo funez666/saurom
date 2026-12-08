@@ -16,12 +16,17 @@ struct AppState {
     db: Mutex<Db>,
     env: Environment<'static>,
     locales: HashMap<&'static str, Value>,
-    base_url: String,
+    config: Config,
+}
+
+pub struct Config {
+    pub base_url: String,
+    pub google_verification: Option<String>,
 }
 
 type Shared = Arc<AppState>;
 
-pub fn router(db: Db, base_url: String) -> anyhow::Result<Router> {
+pub fn router(db: Db, config: Config) -> anyhow::Result<Router> {
     let mut env = Environment::new();
     env.add_template("base.html", include_str!("../templates/base.html"))?;
     env.add_template("home.html", include_str!("../templates/home.html"))?;
@@ -47,7 +52,7 @@ pub fn router(db: Db, base_url: String) -> anyhow::Result<Router> {
         db: Mutex::new(db),
         env,
         locales,
-        base_url,
+        config,
     });
     Ok(Router::new()
         .route("/", get(|| async { Redirect::temporary("/es") }))
@@ -106,12 +111,12 @@ fn internal(e: impl std::fmt::Display) -> Response {
 async fn robots(State(state): State<Shared>) -> String {
     format!(
         "User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: {}/sitemap.xml\n",
-        state.base_url
+        state.config.base_url
     )
 }
 
 async fn sitemap(State(state): State<Shared>) -> Response {
-    let base = &state.base_url;
+    let base = &state.config.base_url;
     let mut xml = String::from(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
@@ -175,7 +180,8 @@ fn render(state: &AppState, template: &str, lang: Lang, page: &str) -> Response 
     };
     let ctx = context! {
         lang => lang.code(),
-        base_url => minijinja::Value::from_safe_string(state.base_url.clone()),
+        base_url => minijinja::Value::from_safe_string(state.config.base_url.clone()),
+        google_verification => &state.config.google_verification,
         langs => Lang::ALL.iter().map(|l| l.code()).collect::<Vec<_>>(),
         page => page,
         t => state.locales[lang.code()].clone(),
@@ -304,7 +310,10 @@ mod tests {
     async fn get(path: &str) -> (StatusCode, String) {
         let app = router(
             Db::open_in_memory().unwrap(),
-            "https://saurom.example".into(),
+            Config {
+                base_url: "https://saurom.example".into(),
+                google_verification: Some("abc123".into()),
+            },
         )
         .unwrap();
         let resp = app
@@ -338,6 +347,7 @@ mod tests {
         assert!(robots.contains("Sitemap: https://saurom.example/sitemap.xml"));
         let (_, home) = get("/en").await;
         assert!(home.contains(r#"<link rel="canonical" href="https://saurom.example/en">"#));
+        assert!(home.contains(r#"<meta name="google-site-verification" content="abc123">"#));
     }
 
     #[tokio::test]

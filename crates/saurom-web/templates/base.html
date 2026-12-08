@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}SAUROM{% endblock %}</title>
   <meta name="description" content="{{ t.meta_description }}">
-  <link rel="canonical" href="{{ base_url }}/{{ lang }}{{ page }}">
+  {% if google_verification %}<meta name="google-site-verification" content="{{ google_verification }}">
+  {% endif %}<link rel="canonical" href="{{ base_url }}/{{ lang }}{{ page }}">
   {% for l in langs %}<link rel="alternate" hreflang="{{ l }}" href="{{ base_url }}/{{ l }}{{ page }}">
   {% endfor %}<link rel="alternate" hreflang="x-default" href="{{ base_url }}/es{{ page }}">
   <meta property="og:type" content="website">

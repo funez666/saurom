@@ -19,6 +19,9 @@ struct Args {
     /// Collect data at startup and then every N hours (0 disables)
     #[arg(long, env = "SAUROM_COLLECT_EVERY_HOURS", default_value_t = 0)]
     collect_every_hours: u64,
+    /// Google Search Console verification code (content of the google-site-verification meta tag)
+    #[arg(long, env = "SAUROM_GOOGLE_VERIFICATION")]
+    google_verification: Option<String>,
 }
 
 #[tokio::main]
@@ -50,7 +53,13 @@ async fn main() -> Result<()> {
         .base_url
         .or_else(|| std::env::var("RENDER_EXTERNAL_URL").ok())
         .unwrap_or_else(|| "http://localhost:8080".into());
-    let router = app::router(db, base_url.trim_end_matches('/').to_string())?;
+    let router = app::router(
+        db,
+        app::Config {
+            base_url: base_url.trim_end_matches('/').to_string(),
+            google_verification: args.google_verification,
+        },
+    )?;
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     tracing::info!("SAUROM web listening on http://{addr}");
     axum::serve(listener, router).await?;

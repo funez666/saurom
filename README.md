@@ -38,7 +38,7 @@ SAUROM_COLLECT_EVERY_HOURS=24 SAUROM_BASE_URL=https://saurom.com cargo run --rel
 
 **De pago (Starter + disco):** ver comentarios en `render.yaml`; con dominio propio define `SAUROM_BASE_URL=https://tu-dominio`.
 
-**Dominio y Google:** en **Settings → Custom Domains** añade tu dominio; luego en [Google Search Console](https://search.google.com/search-console) verifica el dominio y envía `https://TU-DOMINIO/sitemap.xml`.
+**Google Search Console:** crea una propiedad de tipo *Prefijo de URL*, elige verificación por *Etiqueta HTML*, copia solo el valor de `content="..."` y guárdalo en Render (Environment) como `SAUROM_GOOGLE_VERIFICATION`. Tras el redeploy pulsa *Verificar* y envía `https://TU-DOMINIO/sitemap.xml`. Con dominio propio, añádelo en **Settings → Custom Domains** y define `SAUROM_BASE_URL`.
 
 ## SEO
 
