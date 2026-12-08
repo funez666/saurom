@@ -21,3 +21,4 @@ reqwest.workspace = true
 clap.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+zip = { version = "2", default-features = false, features = ["deflate"] }

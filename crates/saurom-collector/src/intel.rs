@@ -8,39 +8,34 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 use tracing::{error, info};
 
-/// GDELT allows one request every 5 seconds.
-const GDELT_PAUSE: Duration = Duration::from_secs(8);
-const GDELT_RETRIES: u32 = 3;
 /// Keeps us under the Gemini free tier per-minute limit.
 const GEMINI_PAUSE: Duration = Duration::from_secs(7);
 
-/// Downloads the last day of news for every sector. Returns new articles stored.
+/// GKG files to read per run (15 minutes each) and articles kept per sector.
+const NEWS_FILES: usize = 16;
+const NEWS_PER_SECTOR: usize = 75;
+
+/// Downloads the latest news of every sector. Returns new articles stored.
 pub async fn collect_news(db_path: &str) -> Result<usize> {
-    let fetcher = NewsFetcher::new()?;
-    let mut db = Db::open(db_path)?;
-    let mut added = 0;
-    for (i, s) in SECTORS.iter().enumerate() {
-        if i > 0 {
-            tokio::time::sleep(GDELT_PAUSE).await;
-        }
-        let mut result = fetcher.sector_news(s.id, 24, 75).await;
-        for attempt in 1..=GDELT_RETRIES {
-            if result.is_ok() {
-                break;
-            }
-            tokio::time::sleep(GDELT_PAUSE * 3 * attempt).await;
-            result = fetcher.sector_news(s.id, 24, 75).await;
-        }
-        match result {
-            Ok(items) => {
-                let n = db.insert_news(&items)?;
-                added += n;
-                info!(sector = s.id, new = n, "news collected");
-            }
-            Err(e) => error!(sector = s.id, "news failed: {e:#}"),
-        }
+    let items = NewsFetcher::new()?
+        .latest_news(NEWS_FILES, NEWS_PER_SECTOR)
+        .await?;
+    let added = Db::open(db_path)?.insert_news(&items)?;
+    for s in SECTORS {
+        let n = items.iter().filter(|i| i.sector == s.id).count();
+        info!(sector = s.id, found = n, "news collected");
     }
     Ok(added)
+}
+
+/// 954387000000.0 -> "954.39 billion", keeping prompts short and numbers legible.
+fn readable(v: f64) -> String {
+    match v.abs() {
+        a if a >= 1e12 => format!("{:.2} trillion", v / 1e12),
+        a if a >= 1e9 => format!("{:.2} billion", v / 1e9),
+        a if a >= 1e6 => format!("{:.2} million", v / 1e6),
+        _ => format!("{v:.2}"),
+    }
 }
 
 /// Latest value per country of each indicator, as prompt text.
@@ -59,7 +54,7 @@ fn indicator_summary(db: &Db, sector: &Sector) -> Result<String> {
         }
         let values: Vec<String> = latest
             .iter()
-            .map(|(c, (y, v))| format!("{c} {y}: {v:.2}"))
+            .map(|(c, (y, v))| format!("{c} {y}: {}", readable(*v)))
             .collect();
         out += &format!("{} [{}]: {}\n", ind.name.en, ind.unit, values.join("; "));
     }
@@ -110,4 +105,14 @@ pub async fn analyze(db_path: &str, gemini: &Gemini) -> Result<Vec<(String, Stri
         tokio::time::sleep(GEMINI_PAUSE).await;
     }
     Ok(briefs)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn readable_numbers() {
+        assert_eq!(super::readable(954_387_000_000.0), "954.39 billion");
+        assert_eq!(super::readable(2_535_000.0), "2.54 million");
+        assert_eq!(super::readable(3.2), "3.20");
+    }
 }
