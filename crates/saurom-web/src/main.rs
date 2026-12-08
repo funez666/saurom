@@ -20,8 +20,8 @@ struct Args {
     #[arg(long, env = "SAUROM_COLLECT_EVERY_HOURS", default_value_t = 0)]
     collect_every_hours: u64,
     /// Google Search Console verification code (content of the google-site-verification meta tag)
-    #[arg(long, env = "SAUROM_GOOGLE_VERIFICATION")]
-    google_verification: Option<String>,
+    #[arg(long, env = "SAUROM_GOOGLE_VERIFICATION", default_value = DEFAULT_GOOGLE_VERIFICATION)]
+    google_verification: String,
     /// Public contact email shown on the site
     #[arg(long, env = "SAUROM_CONTACT_EMAIL", default_value = DEFAULT_CONTACT_EMAIL)]
     contact_email: String,
@@ -30,6 +30,7 @@ struct Args {
     whatsapp: String,
 }
 
+const DEFAULT_GOOGLE_VERIFICATION: &str = "nTOnfwReuh1dDEfjD8CyEGezH_KDrwd6S2DUm9n8U3o";
 const DEFAULT_CONTACT_EMAIL: &str = "fabianalvarez666@hotmail.com";
 const DEFAULT_WHATSAPP: &str = "+57 312 507 3791";
 
@@ -66,7 +67,8 @@ async fn main() -> Result<()> {
         db,
         app::Config {
             base_url: base_url.trim_end_matches('/').to_string(),
-            google_verification: args.google_verification.map(|v| app::verification_code(&v)),
+            google_verification: Some(app::verification_code(&args.google_verification))
+                .filter(|v| !v.is_empty()),
             contact_email: Some(args.contact_email.trim().to_string()).filter(|e| e.contains('@')),
             whatsapp: Some(args.whatsapp.trim().to_string())
                 .filter(|w| app::whatsapp_digits(w).is_some()),
