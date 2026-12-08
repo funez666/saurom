@@ -42,6 +42,13 @@
 
 <section id="contact" class="section">
   <h2>{{ t.contact_title }}</h2>
+  {% if contact_email or whatsapp_digits %}
+  <div class="direct">
+    <p class="muted">{{ t.contact_direct }}</p>
+    {% if contact_email %}<a class="btn" href="mailto:{{ contact_email }}">✉ {{ contact_email }}</a>{% endif %}
+    {% if whatsapp_digits %}<a class="btn whatsapp" href="https://wa.me/{{ whatsapp_digits }}?text={{ t.whatsapp_greeting | urlencode }}" target="_blank" rel="noopener">WhatsApp {{ whatsapp }}</a>{% endif %}
+  </div>
+  {% endif %}
   <form id="contact-form" class="form" data-lang="{{ lang }}" data-ok="{{ t.form_ok }}" data-error="{{ t.form_error }}">
     <label>{{ t.form_name }}<input name="name" required maxlength="200"></label>
     <label>{{ t.form_email }}<input name="email" type="email" required maxlength="200"></label>

@@ -47,5 +47,8 @@
   "col_year": "Año",
   "col_value": "Último valor",
   "footer": "Inteligencia de datos para defensa, salud, educación, agricultura y automatización",
-  "sources_note": "Datos públicos del Banco Mundial (CC BY 4.0) y la OMS."
+  "sources_note": "Datos públicos del Banco Mundial (CC BY 4.0) y la OMS.",
+  "contact_direct": "Escríbenos directamente o usa el formulario:",
+  "whatsapp_label": "Escríbenos por WhatsApp",
+  "whatsapp_greeting": "Hola SAUROM, quiero más información."
 }

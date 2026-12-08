@@ -47,5 +47,8 @@
   "col_year": "Year",
   "col_value": "Latest value",
   "footer": "Data intelligence for defense, health, education, agriculture and automation",
-  "sources_note": "Public data from the World Bank (CC BY 4.0) and WHO."
+  "sources_note": "Public data from the World Bank (CC BY 4.0) and WHO.",
+  "contact_direct": "Reach us directly or use the form:",
+  "whatsapp_label": "Message us on WhatsApp",
+  "whatsapp_greeting": "Hello SAUROM, I'd like more information."
 }

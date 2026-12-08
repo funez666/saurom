@@ -47,5 +47,8 @@
   "col_year": "年份",
   "col_value": "最新数值",
   "footer": "面向国防、医疗、教育、农业与自动化的数据智能",
-  "sources_note": "公开数据来自世界银行（CC BY 4.0）和世界卫生组织。"
+  "sources_note": "公开数据来自世界银行（CC BY 4.0）和世界卫生组织。",
+  "contact_direct": "直接联系我们，或填写下方表单：",
+  "whatsapp_label": "通过WhatsApp联系我们",
+  "whatsapp_greeting": "您好，SAUROM，我想了解更多信息。"
 }

@@ -22,6 +22,14 @@ struct AppState {
 pub struct Config {
     pub base_url: String,
     pub google_verification: Option<String>,
+    pub contact_email: Option<String>,
+    pub whatsapp: Option<String>,
+}
+
+/// Keeps only the digits of a phone number, as required by https://wa.me/ links.
+pub fn whatsapp_digits(phone: &str) -> Option<String> {
+    let digits: String = phone.chars().filter(char::is_ascii_digit).collect();
+    (digits.len() >= 8).then_some(digits)
 }
 
 type Shared = Arc<AppState>;
@@ -191,6 +199,9 @@ fn render(state: &AppState, template: &str, lang: Lang, page: &str) -> Response 
         lang => lang.code(),
         base_url => minijinja::Value::from_safe_string(state.config.base_url.clone()),
         google_verification => &state.config.google_verification,
+        contact_email => &state.config.contact_email,
+        whatsapp => &state.config.whatsapp,
+        whatsapp_digits => state.config.whatsapp.as_deref().and_then(whatsapp_digits),
         langs => Lang::ALL.iter().map(|l| l.code()).collect::<Vec<_>>(),
         page => page,
         t => state.locales[lang.code()].clone(),
@@ -322,6 +333,8 @@ mod tests {
             Config {
                 base_url: "https://saurom.example".into(),
                 google_verification: Some("abc123".into()),
+                contact_email: Some("info@saurom.example".into()),
+                whatsapp: Some("+57 300 123 4567".into()),
             },
         )
         .unwrap();
@@ -364,6 +377,8 @@ mod tests {
         let (_, home) = get("/en").await;
         assert!(home.contains(r#"<link rel="canonical" href="https://saurom.example/en">"#));
         assert!(home.contains(r#"<meta name="google-site-verification" content="abc123">"#));
+        assert!(home.contains("mailto:info@saurom.example"));
+        assert!(home.contains("https://wa.me/573001234567"));
     }
 
     #[tokio::test]

@@ -22,7 +22,16 @@ struct Args {
     /// Google Search Console verification code (content of the google-site-verification meta tag)
     #[arg(long, env = "SAUROM_GOOGLE_VERIFICATION")]
     google_verification: Option<String>,
+    /// Public contact email shown on the site
+    #[arg(long, env = "SAUROM_CONTACT_EMAIL", default_value = DEFAULT_CONTACT_EMAIL)]
+    contact_email: String,
+    /// Public WhatsApp number with country code, e.g. "+57 300 123 4567"
+    #[arg(long, env = "SAUROM_WHATSAPP", default_value = DEFAULT_WHATSAPP)]
+    whatsapp: String,
 }
+
+const DEFAULT_CONTACT_EMAIL: &str = "fabianalvarez666@hotmail.com";
+const DEFAULT_WHATSAPP: &str = "+57 312 507 3791";
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -58,6 +67,9 @@ async fn main() -> Result<()> {
         app::Config {
             base_url: base_url.trim_end_matches('/').to_string(),
             google_verification: args.google_verification.map(|v| app::verification_code(&v)),
+            contact_email: Some(args.contact_email.trim().to_string()).filter(|e| e.contains('@')),
+            whatsapp: Some(args.whatsapp.trim().to_string())
+                .filter(|w| app::whatsapp_digits(w).is_some()),
         },
     )?;
     let listener = tokio::net::TcpListener::bind(&addr).await?;
