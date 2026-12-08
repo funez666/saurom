@@ -1,19 +1,12 @@
+# Free plan: no persistent disk, so data is re-collected (~30 s) on every start.
+# For a paid plan with persistent storage, set `plan: starter` and add:
+#   disk: { name: saurom-data, mountPath: /data, sizeGB: 1 }
 services:
   - type: web
     name: saurom
     runtime: docker
-    plan: starter
+    plan: free
     healthCheckPath: /healthz
     envVars:
-      - key: SAUROM_ADDR
-        value: 0.0.0.0:10000
-      - key: SAUROM_DB
-        value: /data/saurom.db
       - key: SAUROM_COLLECT_EVERY_HOURS
         value: "24"
-      - key: SAUROM_BASE_URL
-        sync: false
-    disk:
-      name: saurom-data
-      mountPath: /data
-      sizeGB: 1

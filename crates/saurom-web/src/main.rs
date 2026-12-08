@@ -9,11 +9,13 @@ use std::time::Duration;
 struct Args {
     #[arg(long, env = "SAUROM_DB", default_value = "saurom.db")]
     db: String,
-    #[arg(long, env = "SAUROM_ADDR", default_value = "0.0.0.0:8080")]
-    addr: String,
+    /// Listen address (defaults to 0.0.0.0:$PORT, or 0.0.0.0:8080)
+    #[arg(long, env = "SAUROM_ADDR")]
+    addr: Option<String>,
     /// Public URL used in sitemap.xml and canonical links, e.g. https://saurom.com
-    #[arg(long, env = "SAUROM_BASE_URL", default_value = "http://localhost:8080")]
-    base_url: String,
+    /// (defaults to Render's RENDER_EXTERNAL_URL, or http://localhost:8080)
+    #[arg(long, env = "SAUROM_BASE_URL")]
+    base_url: Option<String>,
     /// Collect data at startup and then every N hours (0 disables)
     #[arg(long, env = "SAUROM_COLLECT_EVERY_HOURS", default_value_t = 0)]
     collect_every_hours: u64,
@@ -40,9 +42,17 @@ async fn main() -> Result<()> {
             }
         });
     }
-    let router = app::router(db, args.base_url.trim_end_matches('/').to_string())?;
-    let listener = tokio::net::TcpListener::bind(&args.addr).await?;
-    tracing::info!("SAUROM web listening on http://{}", args.addr);
+    let addr = args
+        .addr
+        .or_else(|| std::env::var("PORT").ok().map(|p| format!("0.0.0.0:{p}")))
+        .unwrap_or_else(|| "0.0.0.0:8080".into());
+    let base_url = args
+        .base_url
+        .or_else(|| std::env::var("RENDER_EXTERNAL_URL").ok())
+        .unwrap_or_else(|| "http://localhost:8080".into());
+    let router = app::router(db, base_url.trim_end_matches('/').to_string())?;
+    let listener = tokio::net::TcpListener::bind(&addr).await?;
+    tracing::info!("SAUROM web listening on http://{addr}");
     axum::serve(listener, router).await?;
     Ok(())
 }

@@ -31,12 +31,14 @@ SAUROM_COLLECT_EVERY_HOURS=24 SAUROM_BASE_URL=https://saurom.com cargo run --rel
 
 ## Publicar en Render
 
-1. En [render.com](https://render.com) → **New → Blueprint** → elige este repositorio (usa `render.yaml`).
-2. Escribe `SAUROM_BASE_URL` con tu dominio (p. ej. `https://saurom.com`).
-3. En **Settings → Custom Domains** añade tu dominio y crea los registros DNS que indica Render.
-4. En [Google Search Console](https://search.google.com/search-console) verifica el dominio y envía `https://TU-DOMINIO/sitemap.xml`.
+**Gratis (sin tarjeta):** en [render.com](https://render.com) → **New → Web Service** → elige este repositorio → *Language: Docker* → *Instance type: Free* → **Deploy**. No hace falta configurar variables.
 
-El servicio usa el plan *Starter* con un disco de 1 GB en `/data` para guardar la base de datos y recolecta datos al arrancar y cada 24 h.
+- Usa el puerto `PORT` y la URL `RENDER_EXTERNAL_URL` que da Render automáticamente.
+- Recolecta datos al arrancar y cada 24 h. En el plan gratis no hay disco: el servicio se duerme tras 15 min sin visitas y, al despertar, vuelve a recolectar (~30 s). Los mensajes de contacto no se conservan entre reinicios.
+
+**De pago (Starter + disco):** ver comentarios en `render.yaml`; con dominio propio define `SAUROM_BASE_URL=https://tu-dominio`.
+
+**Dominio y Google:** en **Settings → Custom Domains** añade tu dominio; luego en [Google Search Console](https://search.google.com/search-console) verifica el dominio y envía `https://TU-DOMINIO/sitemap.xml`.
 
 ## SEO
 
