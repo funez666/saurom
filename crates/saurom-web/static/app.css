@@ -40,3 +40,4 @@ th { color:var(--muted); font-weight:600; }
 .muted { color:var(--muted); }
 .footer { border-top:1px solid var(--line); padding:2rem; text-align:center; margin-top:3rem; }
 @media (max-width:760px) { .controls { grid-template-columns:1fr; } .topbar { flex-wrap:wrap; padding:.8rem 1rem; } }
+.grid.sectors { grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); }
