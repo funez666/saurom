@@ -16,11 +16,12 @@ struct AppState {
     db: Mutex<Db>,
     env: Environment<'static>,
     locales: HashMap<&'static str, Value>,
+    base_url: String,
 }
 
 type Shared = Arc<AppState>;
 
-pub fn router(db: Db) -> anyhow::Result<Router> {
+pub fn router(db: Db, base_url: String) -> anyhow::Result<Router> {
     let mut env = Environment::new();
     env.add_template("base.html", include_str!("../templates/base.html"))?;
     env.add_template("home.html", include_str!("../templates/home.html"))?;
@@ -46,6 +47,7 @@ pub fn router(db: Db) -> anyhow::Result<Router> {
         db: Mutex::new(db),
         env,
         locales,
+        base_url,
     });
     Ok(Router::new()
         .route("/", get(|| async { Redirect::temporary("/es") }))
@@ -72,6 +74,8 @@ pub fn router(db: Db) -> anyhow::Result<Router> {
                 )
             }),
         )
+        .route("/robots.txt", get(robots))
+        .route("/sitemap.xml", get(sitemap))
         .route("/api/sectors", get(api_sectors))
         .route("/api/countries", get(api_countries))
         .route("/api/observations", get(api_observations))
@@ -97,6 +101,36 @@ async fn static_file(content_type: &'static str, body: &'static str) -> Response
 fn internal(e: impl std::fmt::Display) -> Response {
     tracing::error!("{e:#}");
     (StatusCode::INTERNAL_SERVER_ERROR, "internal error").into_response()
+}
+
+async fn robots(State(state): State<Shared>) -> String {
+    format!(
+        "User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: {}/sitemap.xml\n",
+        state.base_url
+    )
+}
+
+async fn sitemap(State(state): State<Shared>) -> Response {
+    let base = &state.base_url;
+    let mut xml = String::from(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+"#,
+    );
+    for page in ["", "/dashboard"] {
+        for lang in Lang::ALL {
+            xml += &format!("  <url>\n    <loc>{base}/{}{page}</loc>\n", lang.code());
+            for alt in Lang::ALL {
+                xml += &format!(
+                    "    <xhtml:link rel=\"alternate\" hreflang=\"{0}\" href=\"{base}/{0}{page}\"/>\n",
+                    alt.code()
+                );
+            }
+            xml += &format!("    <xhtml:link rel=\"alternate\" hreflang=\"x-default\" href=\"{base}/es{page}\"/>\n  </url>\n");
+        }
+    }
+    xml += "</urlset>\n";
+    ([(header::CONTENT_TYPE, "application/xml")], xml).into_response()
 }
 
 #[derive(Serialize)]
@@ -141,6 +175,7 @@ fn render(state: &AppState, template: &str, lang: Lang, page: &str) -> Response 
     };
     let ctx = context! {
         lang => lang.code(),
+        base_url => minijinja::Value::from_safe_string(state.base_url.clone()),
         langs => Lang::ALL.iter().map(|l| l.code()).collect::<Vec<_>>(),
         page => page,
         t => state.locales[lang.code()].clone(),
@@ -267,7 +302,11 @@ mod tests {
     use tower::ServiceExt;
 
     async fn get(path: &str) -> (StatusCode, String) {
-        let app = router(Db::open_in_memory().unwrap()).unwrap();
+        let app = router(
+            Db::open_in_memory().unwrap(),
+            "https://saurom.example".into(),
+        )
+        .unwrap();
         let resp = app
             .oneshot(Request::get(path).body(Body::empty()).unwrap())
             .await
@@ -287,6 +326,18 @@ mod tests {
             assert_eq!(status, StatusCode::OK);
         }
         assert_eq!(get("/fr").await.0, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn seo_files() {
+        let (status, body) = get("/sitemap.xml").await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(body.contains("<loc>https://saurom.example/zh/dashboard</loc>"));
+        assert!(body.contains(r#"hreflang="x-default" href="https://saurom.example/es""#));
+        let (_, robots) = get("/robots.txt").await;
+        assert!(robots.contains("Sitemap: https://saurom.example/sitemap.xml"));
+        let (_, home) = get("/en").await;
+        assert!(home.contains(r#"<link rel="canonical" href="https://saurom.example/en">"#));
     }
 
     #[tokio::test]

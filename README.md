@@ -23,6 +23,25 @@ cargo run --release -p saurom-web -- --db saurom.db --addr 0.0.0.0:8080
 
 Páginas: `/es`, `/en`, `/zh` y `/{idioma}/dashboard`.
 
+### Recolección automática dentro de la web
+
+```bash
+SAUROM_COLLECT_EVERY_HOURS=24 SAUROM_BASE_URL=https://saurom.com cargo run --release -p saurom-web
+```
+
+## Publicar en Render
+
+1. En [render.com](https://render.com) → **New → Blueprint** → elige este repositorio (usa `render.yaml`).
+2. Escribe `SAUROM_BASE_URL` con tu dominio (p. ej. `https://saurom.com`).
+3. En **Settings → Custom Domains** añade tu dominio y crea los registros DNS que indica Render.
+4. En [Google Search Console](https://search.google.com/search-console) verifica el dominio y envía `https://TU-DOMINIO/sitemap.xml`.
+
+El servicio usa el plan *Starter* con un disco de 1 GB en `/data` para guardar la base de datos y recolecta datos al arrancar y cada 24 h.
+
+## SEO
+
+`/sitemap.xml` (los 3 idiomas con `hreflang`), `/robots.txt`, enlaces canónicos, Open Graph y datos estructurados `schema.org/Organization`.
+
 ## API
 
 | Ruta | Descripción |

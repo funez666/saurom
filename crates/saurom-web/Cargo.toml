@@ -10,6 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 saurom-core = { path = "../saurom-core" }
+saurom-collector = { path = "../saurom-collector" }
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
