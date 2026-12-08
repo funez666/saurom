@@ -24,6 +24,8 @@ pub struct Config {
     pub google_verification: Option<String>,
     pub contact_email: Option<String>,
     pub whatsapp: Option<String>,
+    /// Resend API key; when set, contact form messages are emailed to `contact_email`.
+    pub resend_api_key: Option<String>,
 }
 
 /// Keeps only the digits of a phone number, as required by https://wa.me/ links.
@@ -321,9 +323,57 @@ async fn api_contact(State(state): State<Shared>, Json(f): Json<ContactForm>) ->
         f.message.trim(),
         &f.lang,
     ) {
-        Ok(()) => Json(serde_json::json!({"ok": true})).into_response(),
+        Ok(()) => {
+            if let (Some(key), Some(to)) =
+                (&state.config.resend_api_key, &state.config.contact_email)
+            {
+                let (key, payload) = (key.clone(), contact_email_payload(to, &f));
+                tokio::spawn(async move {
+                    if let Err(e) = send_with_resend(&key, &payload).await {
+                        tracing::error!("contact email not sent: {e:#}");
+                    }
+                });
+            }
+            Json(serde_json::json!({"ok": true})).into_response()
+        }
         Err(e) => internal(e),
     }
+}
+
+fn contact_email_payload(to: &str, f: &ContactForm) -> serde_json::Value {
+    let sector = sectors::find_sector(&f.sector)
+        .map(|s| s.name.es)
+        .unwrap_or(&f.sector);
+    serde_json::json!({
+        "from": "SAUROM <onboarding@resend.dev>",
+        "to": [to],
+        "reply_to": f.email.trim(),
+        "subject": format!("SAUROM · Nuevo mensaje de {} ({sector})", f.name.trim()),
+        "text": format!(
+            "Nombre: {}\nCorreo: {}\nSector: {sector}\nIdioma: {}\n\n{}",
+            f.name.trim(),
+            f.email.trim(),
+            f.lang,
+            f.message.trim()
+        ),
+    })
+}
+
+async fn send_with_resend(key: &str, payload: &serde_json::Value) -> anyhow::Result<()> {
+    let resp = reqwest::Client::new()
+        .post("https://api.resend.com/emails")
+        .bearer_auth(key)
+        .json(payload)
+        .send()
+        .await?;
+    if !resp.status().is_success() {
+        anyhow::bail!(
+            "Resend {}: {}",
+            resp.status(),
+            resp.text().await.unwrap_or_default()
+        );
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -341,6 +391,7 @@ mod tests {
                 google_verification: Some("abc123".into()),
                 contact_email: Some("info@saurom.example".into()),
                 whatsapp: Some("+57 300 123 4567".into()),
+                resend_api_key: None,
             },
         )
         .unwrap();
@@ -410,5 +461,21 @@ mod tests {
         let es = keys(include_str!("../locales/es.json"));
         assert_eq!(es, keys(include_str!("../locales/en.json")));
         assert_eq!(es, keys(include_str!("../locales/zh.json")));
+    }
+
+    #[test]
+    fn contact_email_goes_to_owner_with_reply_to_sender() {
+        let f = ContactForm {
+            name: " Ana ".into(),
+            email: "ana@example.com".into(),
+            sector: "health".into(),
+            message: "Hola".into(),
+            lang: "es".into(),
+        };
+        let p = contact_email_payload("owner@example.com", &f);
+        assert_eq!(p["to"][0], "owner@example.com");
+        assert_eq!(p["reply_to"], "ana@example.com");
+        assert_eq!(p["subject"], "SAUROM · Nuevo mensaje de Ana (Salud)");
+        assert!(p["text"].as_str().unwrap().ends_with("Hola"));
     }
 }

@@ -1086,6 +1086,7 @@ dependencies = [
  "axum",
  "clap",
  "minijinja",
+ "reqwest",
  "saurom-collector",
  "saurom-core",
  "serde",

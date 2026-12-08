@@ -40,6 +40,8 @@ SAUROM_COLLECT_EVERY_HOURS=24 SAUROM_BASE_URL=https://saurom.com cargo run --rel
 
 **Google Search Console:** crea una propiedad de tipo *Prefijo de URL*, elige verificación por *Etiqueta HTML*, copia solo el valor de `content="..."` y guárdalo en Render (Environment) como `SAUROM_GOOGLE_VERIFICATION`. Tras el redeploy pulsa *Verificar* y envía `https://TU-DOMINIO/sitemap.xml`. Con dominio propio, añádelo en **Settings → Custom Domains** y define `SAUROM_BASE_URL`.
 
+**Formulario por correo:** crea una cuenta gratis en [Resend](https://resend.com) con el mismo correo de `SAUROM_CONTACT_EMAIL`, genera una API key y guárdala en Render (Environment) como `RESEND_API_KEY`. Cada mensaje del formulario llegará a ese correo (responder contesta directo al cliente).
+
 ## SEO
 
 `/sitemap.xml` (los 3 idiomas con `hreflang`), `/robots.txt`, enlaces canónicos, Open Graph y datos estructurados `schema.org/Organization`.

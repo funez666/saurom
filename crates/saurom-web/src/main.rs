@@ -28,6 +28,9 @@ struct Args {
     /// Public WhatsApp number with country code, e.g. "+57 300 123 4567"
     #[arg(long, env = "SAUROM_WHATSAPP", default_value = DEFAULT_WHATSAPP)]
     whatsapp: String,
+    /// Resend API key used to email contact form messages
+    #[arg(long, env = "RESEND_API_KEY", hide_env_values = true)]
+    resend_api_key: Option<String>,
 }
 
 const DEFAULT_GOOGLE_VERIFICATION: &str = "nTOnfwReuh1dDEfjD8CyEGezH_KDrwd6S2DUm9n8U3o";
@@ -73,6 +76,10 @@ async fn main() -> Result<()> {
             contact_email: Some(args.contact_email.trim().to_string()).filter(|e| e.contains('@')),
             whatsapp: Some(args.whatsapp.trim().to_string())
                 .filter(|w| app::whatsapp_digits(w).is_some()),
+            resend_api_key: args
+                .resend_api_key
+                .map(|k| k.trim().to_string())
+                .filter(|k| !k.is_empty()),
         },
     )?;
     let listener = tokio::net::TcpListener::bind(&addr).await?;
