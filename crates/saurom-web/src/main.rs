@@ -68,7 +68,8 @@ async fn main() -> Result<()> {
         app::Config {
             base_url: base_url.trim_end_matches('/').to_string(),
             google_verification: Some(app::verification_code(&args.google_verification))
-                .filter(|v| !v.is_empty()),
+                .filter(|v| !v.is_empty())
+                .or_else(|| Some(DEFAULT_GOOGLE_VERIFICATION.to_string())),
             contact_email: Some(args.contact_email.trim().to_string()).filter(|e| e.contains('@')),
             whatsapp: Some(args.whatsapp.trim().to_string())
                 .filter(|w| app::whatsapp_digits(w).is_some()),

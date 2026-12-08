@@ -73,7 +73,13 @@ pub fn router(db: Db, config: Config) -> anyhow::Result<Router> {
     });
     Ok(Router::new()
         .route("/", get(|| async { Redirect::temporary("/es") }))
-        .route("/healthz", get(|| async { "ok" }))
+        .route(
+            "/healthz",
+            get(|| async {
+                let commit = std::env::var("RENDER_GIT_COMMIT").unwrap_or_default();
+                format!("ok {}", commit.get(..7).unwrap_or(&commit))
+            }),
+        )
         .route(
             "/static/app.css",
             get(|| static_file("text/css", include_str!("../static/app.css"))),
